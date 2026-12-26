@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.json">
+<title>Mini Warriors</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101827;color:#eef5ff;font-family:Arial,sans-serif;touch-action:none}
+#app{height:100dvh;display:flex;flex-direction:column;background:linear-gradient(#17283b,#0c1422)}
+header{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#101a2a;border-bottom:1px solid #31445c}
+.logo{font-weight:900;letter-spacing:1px;color:#8ee8ff}.logo span{color:#ffcf68}
+#status{font-size:11px;color:#a9bfd4}
+.screen{display:none;flex:1;min-height:0;overflow:auto;padding:16px}.screen.active{display:flex;flex-direction:column;gap:12px}
+.panel{background:#1a2b40;border:1px solid #38516b;border-radius:14px;padding:14px;box-shadow:0 8px 25px #0004}
+h1{font-size:27px;margin:4px 0;color:#fff}h2{font-size:18px;margin:0 0 8px}p{color:#b8c9d9;line-height:1.4;font-size:13px}
+input,button{font:inherit;border-radius:10px;border:1px solid #48627c;padding:12px;background:#0f1d2e;color:#fff;width:100%;margin:4px 0}
+button{background:#2876bb;border:0;font-weight:800;cursor:pointer}button.secondary{background:#33485f}button:disabled{opacity:.5}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.small{font-size:11px;color:#9db2c8}.notice{font-size:12px;color:#ffd47c;line-height:1.45}
+#gameScreen{padding:0;overflow:hidden;position:relative;background:#17283b}
+#game{width:100%;height:100%;display:block;background:linear-gradient(#4c9ac1 0%,#a6d4dc 62%,#526b60 62%,#263b37 100%)}
+#hud{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;pointer-events:none;font-size:12px;text-shadow:0 2px 3px #000;background:#08152299;padding:7px;border-radius:9px}
+#controls{position:absolute;bottom:12px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.pad{display:flex;gap:8px;pointer-events:auto}.ctrl{width:56px;height:56px;border-radius:50%;background:#11263bcc;border:2px solid #c8e8ff88;color:white;font-size:20px;font-weight:bold;display:grid;place-items:center;user-select:none}
+.ctrl.fire{width:68px;height:68px;background:#b43d39dd}.ctrl.jet{background:#2876bbdd}.ctrl:active{filter:brightness(1.5)}
+#gameMsg{position:absolute;top:45%;left:10%;right:10%;text-align:center;font-weight:bold;text-shadow:0 2px 4px #000;pointer-events:none}
+#roomPlayers{font-size:13px;line-height:1.8;color:#d4e5f4}
+footer{padding:6px;text-align:center;color:#71879c;font-size:10px}
+@media(min-width:700px){.screen{max-width:600px;width:100%;margin:auto}#gameScreen{max-width:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<header><div class="logo">MINI <span>WARRIORS</span></div><div id="status">OFFLINE / NOT CONNECTED</div></header>
+<section id="home" class="screen active">
+ <div class="panel">
+  <div class="small">JETPACK • ARENA • MULTIPLAYER</div>
+  <h1>Enter the Arena</h1>
+  <p>A fast 2D battle game. Create a room, share its code, and fight with up to five friends.</p>
+  <input id="playerName" maxlength="14" placeholder="Your warrior name" value="Warrior">
+  <button id="createBtn">CREATE ROOM</button>
+  <div class="row"><input id="roomCode" maxlength="6" placeholder="ROOM CODE"><button id="joinBtn">JOIN</button></div>
+  <p class="notice">Online play needs your own free Firebase Realtime Database configuration. Add it in the setup section below before creating a room.</p>
+ </div>
+ <div class="panel">
+  <h2>How to play</h2>
+  <p>◀ ▶ Move · ▲ Jetpack · FIRE Shoot · Aim direction follows your movement. Stay alive and score eliminations.</p>
+  <div class="small">Up to 6 players • Free-for-all • Mobile touch controls</div>
+ </div>
+ <div class="panel">
+  <h2>Firebase setup</h2>
+  <p>1. Create a Firebase project at console.firebase.google.com.<br>2. Add a Web App and copy its Firebase configuration.<br>3. Enable Realtime Database and choose test mode while setting up.<br>4. In this file, replace the PASTE values inside <b>firebaseConfig</b> with your own values.<br>5. Upload the folder to a secure HTTPS host.</p>
+  <p class="notice">For public play, replace test rules with secure rules and restrict database access. Never share service-account credentials.</p>
+ </div>
+</section>
+<section id="gameScreen" class="screen">
+ <canvas id="game"></canvas>
+ <div id="hud"><span id="roomHud">ROOM -----</span><span id="scoreHud">0 KILLS</span><span id="healthHud">♥ 100</span></div>
+ <div id="gameMsg">Waiting for warriors…</div>
+ <div id="controls">
+  <div class="pad">
+   <div class="ctrl" id="left">◀</div><div class="ctrl" id="right">▶</div>
+  </div>
+  <div class="pad">
+   <div class="ctrl jet" id="jet">▲</div><div class="ctrl fire" id="fire">FIRE</div>
+  </div>
+ </div>
+</section>
+<footer>MINI WARRIORS • ORIGINAL FAN-STYLE ARENA GAME</footer>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+"use strict";
+// Replace these placeholders with your Firebase Web App configuration.
+const firebaseConfig = {
+ apiKey:"PASTE_API_KEY",
+ authDomain:"PASTE_PROJECT.firebaseapp.com",
+ databaseURL:"https://PASTE_PROJECT-default-rtdb.firebaseio.com",
+ projectId:"PASTE_PROJECT",
+ storageBucket:"PASTE_PROJECT.appspot.com",
+ messagingSenderId:"PASTE_SENDER_ID",
+ appId:"PASTE_APP_ID"
+};
+const $=id=>document.getElementById(id);
+let db=null, roomId=null, uid="p"+Math.random().toString(36).slice(2,11), name="Warrior";
+let roomData={}, gameOn=false, lastSend=0, my={x:150,y:250,vx:0,vy:0,hp:100,kills:0,dir:1,alive:true,shot:0};
+let keys={left:false,right:false,jet:false,fire:false}, bullets=[], lastFrame=0, worldW=1200, worldH=620;
+const platforms=[{x:0,y:550,w:1200,h:70},{x:120,y:430,w:220,h:18},{x:450,y:350,w:260,h:18},{x:820,y:440,w:230,h:18},{x:930,y:260,w:160,h:18},{x:300,y:230,w:150,h:18}];
+function configured(){return firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("PASTE_") && firebaseConfig.databaseURL && !firebaseConfig.databaseURL.includes("PASTE_PROJECT")}
+function connect(){if(!configured())throw Error("Firebase configuration is missing. Add your Firebase Web App values first.");if(!db){firebase.initializeApp(firebaseConfig);db=firebase.database()}return db}
+function setStatus(s){$("status").textContent=s}
+function showScreen(id){document.querySelectorAll(".screen").forEach(x=>x.classList.remove("active"));$(id).classList.add("active")}
+function newPlayer(){return {name,x:120+Math.random()*900,y:200,vx:0,vy:0,hp:100,kills:0,dir:1,alive:true,updated:Date.now()}}
+function roomRef(){return db.ref("miniWarriors/rooms/"+roomId)}
+async function createRoom(){
+ try{connect();name=$("playerName").value.trim()||"Warrior";roomId=Math.random().toString(36).slice(2,8).toUpperCase();
+ const r={created:Date.now(),players:{},bullets:{},state:"waiting"};
+ r.players[uid]=newPlayer();await roomRef().set(r);enterRoom();}catch(e){alert(e.message)}
+}
+async function joinRoom(){
+ try{connect();name=$("playerName").value.trim()||"Warrior";roomId=$("roomCode").value.trim().toUpperCase();if(!/^[A-Z0-9]{4,6}$/.test(roomId))return alert("Enter a valid room code.");
+ const snap=await roomRef().get();if(!snap.exists())return alert("Room not found. Check the code.");
+ const data=snap.val();if(Object.keys(data.players||{}).length>=6)return alert("This room is full (6 players).");
+ await roomRef().child("players/"+uid).set(newPlayer());enterRoom();}catch(e){alert(e.message)}
+}
+function enterRoom(){
+ gameOn=true;setStatus("CONNECTED • "+roomId);$("roomHud").textContent="ROOM "+roomId;$("gameMsg").textContent="Share code "+roomId+" with friends";showScreen("gameScreen");listenRoom();resize();requestAnimationFrame(loop);
+}
+function listenRoom(){
+ roomRef().on("value",snap=>{if(!snap.exists())return;roomData=snap.val()||{};let ps=roomData.players||{};let count=Object.keys(ps).length;
+ $("gameMsg").textContent=count<2?"Waiting for warriors… ("+count+"/6)":"BATTLE! "+count+" WARRIORS";
+ if(ps[uid]){my.hp=ps[uid].hp??100;my.kills=ps[uid].kills??0;$("healthHud").textContent="♥ "+my.hp;$("scoreHud").textContent=my.kills+" KILLS";}
+ });
+}
+function sendState(){
+ if(!db||!roomId||!gameOn)return;
+ const now=Date.now();if(now-lastSend<70)return;lastSend=now;
+ roomRef().child("players/"+uid).update({name,x:my.x,y:my.y,hp:my.hp,kills:my.kills,dir:my.dir,alive:my.alive,updated:now}).catch(()=>{});
+}
+function resize(){const c=$("game"),r=c.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);c.width=r.width*d;c.height=r.height*d;ctx.setTransform(d,0,0,d,0,0)}
+const canvas=$("game"),ctx=canvas.getContext("2d");
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,sx=w/worldW,sy=h/worldH;ctx.save();ctx.scale(sx,sy);
+ ctx.clearRect(0,0,worldW,worldH);
+ // distant scenery
+ ctx.fillStyle="#b9e0d9";for(let i=0;i<8;i++){ctx.beginPath();ctx.arc(i*180+50,125+(i%3)*25,55,0,7);ctx.fill()}
+ ctx.fillStyle="#354f4b";ctx.fillRect(0,550,worldW,70);
+ platforms.forEach(p=>{ctx.fillStyle="#425d70";ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle="#9cc7cb";ctx.fillRect(p.x,p.y,p.w,5)});
+ // bullets
+ bullets=(roomData.bullets?Object.values(roomData.bullets):[]).filter(b=>Date.now()-b.t<1800);
+ bullets.forEach(b=>{ctx.fillStyle="#ffe16b";ctx.beginPath();ctx.arc(b.x,b.y,5,0,7);ctx.fill()});
+ const players=roomData.players||{};
+ Object.entries(players).forEach(([id,p])=>{if(!p||p.alive===false)return;let x=Number(p.x)||100,y=Number(p.y)||200;
+ ctx.fillStyle=id===uid?"#ffcf65":"#62c5ff";ctx.fillRect(x-13,y-25,26,34);ctx.fillStyle="#f0c8a2";ctx.beginPath();ctx.arc(x,y-33,10,0,7);ctx.fill();
+ ctx.fillStyle="#152235";ctx.fillRect(x+(p.dir>=0?7:-23),y-20,18,5);
+ ctx.fillStyle="#101827";ctx.fillRect(x-18,y-43,36,4);ctx.fillStyle="#73e08c";ctx.fillRect(x-18,y-43,36*Math.max(0,(p.hp||0)/100),4);
+ ctx.fillStyle="#fff";ctx.font="15px Arial";ctx.textAlign="center";ctx.fillText(p.name||"Warrior",x,y-53);
+ });
+ if(my.alive){ctx.fillStyle="#ffcf65";ctx.fillRect(my.x-13,my.y-25,26,34);ctx.fillStyle="#f0c8a2";ctx.beginPath();ctx.arc(my.x,my.y-33,10,0,7);ctx.fill();ctx.fillStyle="#17283b";ctx.fillRect(my.x+(my.dir>0?7:-23),my.y-20,18,5)}
+ ctx.restore();
+}
+function physics(dt){
+ if(!my.alive){if(Date.now()-(my.deadAt||0)>1800){my.alive=true;my.hp=100;my.x=120+Math.random()*900;my.y=200;my.vx=my.vy=0}return}
+ const accel=dt*0.012;
+ if(keys.left){my.vx-=accel;my.dir=-1}if(keys.right){my.vx+=accel;my.dir=1}
+ my.vx*=.90;my.vx=Math.max(-4.5,Math.min(4.5,my.vx));my.x+=my.vx*dt*.06;
+ if(keys.jet)my.vy-=dt*.008;
+ my.vy+=dt*.0011;my.vy=Math.min(5,my.vy);my.y+=my.vy*dt*.06;
+ my.x=Math.max(15,Math.min(worldW-15,my.x));my.y=Math.min(540,my.y);
+ platforms.forEach(p=>{if(my.x>p.x-12&&my.x<p.x+p.w+12&&my.y>=p.y&&my.y<=p.y+12&&my.vy>0){my.y=p.y;my.vy=0}});
+ if(keys.fire)shoot();
+}
+function shoot(){
+ const now=Date.now();if(now-(my.lastShot||0)<330)return;my.lastShot=now;
+ if(!db||!roomId)return;
+ const b={x:my.x+my.dir*24,y:my.y-20,vx:my.dir*9,t:now,owner:uid};
+ const ref=roomRef().child("bullets").push();ref.set(b);
+ // lightweight client-side hit check; server rules should restrict writes for production.
+ const ps=roomData.players||{};
+ Object.entries(ps).forEach(([id,p])=>{if(id!==uid&&p.alive!==false&&Math.abs(p.x-b.x)<25&&Math.abs(p.y-b.y)<35){
+ roomRef().child("players/"+id+"/hp").transaction(v=>Math.max(0,(v??100)-25));
+ if((p.hp??100)<=25){my.kills++;roomRef().child("players/"+uid+"/kills").set(my.kills);roomRef().child("players/"+id).update({alive:false,hp:0,deadAt:now})}
+ }});
+ setTimeout(()=>ref.remove().catch(()=>{}),1500);
+}
+function loop(t){if(!gameOn)return;let dt=Math.min(40,t-(lastFrame||t));lastFrame=t;physics(dt);sendState();draw();requestAnimationFrame(loop)}
+function bindHold(id,key){const el=$(id);const down=e=>{e.preventDefault();keys[key]=true};const up=e=>{e.preventDefault();keys[key]=false};el.addEventListener("pointerdown",down);["pointerup","pointercancel","pointerleave"].forEach(ev=>el.addEventListener(ev,up))}
+bindHold("left","left");bindHold("right","right");bindHold("jet","jet");bindHold("fire","fire");
+$("createBtn").onclick=createRoom;$("joinBtn").onclick=joinRoom;
+window.addEventListener("resize",()=>{if(gameOn)resize()});
+window.addEventListener("beforeunload",()=>{if(db&&roomId)roomRef().child("players/"+uid).remove()});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+</script>
+</body>
+</html>
